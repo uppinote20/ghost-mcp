@@ -55,8 +55,9 @@ npm (package-lock.json)
 **양방향 링크 시스템:**
 - 코드의 `@handbook 3.1` → 핸드북 섹션 (maintainer 로컬에서만 해석 가능)
 - 핸드북의 `<!-- @code -->` 마커 → 소스 파일 참조
-- 변경 시 양쪽 동기화 (`/update-handbook` 스킬, maintainer 워크플로)
-- 마커 검색: `grep -r "@handbook" src/`
+- 변경 시 양쪽 동기화 (`/st:update-handbook` 스킬, maintainer 워크플로)
+- 마커 검색: `grep -r "@handbook" src/` · 짝 검사: `/st:sync check`
+- 진행 기준은 브랜치별 sync 태그 `sync/<종류>/<브랜치>` (종류는 `.claude/sync-tags.json` 의 `sync`). 작업 마무리는 `/st:ship-sync`, 상태는 `/st:sync status`
 
 ### Quick Reference
 

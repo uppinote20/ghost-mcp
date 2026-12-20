@@ -1,4 +1,7 @@
-/** @covers src/cli.ts */
+/**
+ * @handbook 8.3-testable-module
+ * @covers src/cli.ts
+ */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { main } from './cli.js';
 

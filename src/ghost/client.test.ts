@@ -1,4 +1,7 @@
-/** @covers src/ghost/client.ts */
+/**
+ * @handbook 8.2-fetch-mock
+ * @covers src/ghost/client.ts
+ */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs/promises';
 import fsSync from 'fs';

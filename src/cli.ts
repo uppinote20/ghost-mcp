@@ -7,6 +7,7 @@
  *   ghost-mcp setup     → interactive setup wizard (one-time, registers in editor config)
  *
  * @handbook 2.1-mcp-bootstrap
+ * @handbook 8.3-testable-module
  * @tested src/cli.test.ts
  */
 import { fileURLToPath } from 'node:url';

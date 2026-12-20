@@ -115,10 +115,10 @@ Earlier versions registered the server with `node /path/to/dist/index.js`, which
 ```bash
 git clone https://github.com/uppinote20/ghost-mcp.git
 cd ghost-mcp
-npm install
-npm run build
-npm run setup    # registers from local dist via the same wizard
-npm test
+pnpm install
+pnpm run build
+pnpm run setup    # registers from local dist via the same wizard
+pnpm test
 ```
 
 ### Getting Your API Key
@@ -198,10 +198,10 @@ Uses `<!-- 본문 시작 -->` / `<!-- MCP 파싱 마커 -->` HTML comment marker
 ## Development
 
 ```bash
-npm run dev        # Watch mode (tsc --watch)
-npm test           # Run tests
-npm run test:watch # Watch mode tests
-npm run build      # Build for production
+pnpm run dev        # Watch mode (tsc --watch)
+pnpm test           # Run tests
+pnpm run test:watch # Watch mode tests
+pnpm run build      # Build for production
 ```
 
 ## License

@@ -8,8 +8,8 @@
 
 ## Test Plan
 
-- [ ] Tested locally with `npm test`
-- [ ] Build passes with `npm run build`
+- [ ] Tested locally with `pnpm test`
+- [ ] Build passes with `pnpm run build`
 - [ ] Verified MCP tools work with a Ghost instance
 
 ## Screenshots (if applicable)

@@ -5,7 +5,7 @@
  *
  * Invoked via:
  *   npx -y @uppinote/ghost-mcp@latest setup
- *   npm run setup            (dev: same code path, just a shorter alias)
+ *   pnpm run setup           (dev: same code path, just a shorter alias)
  *
  * Flags:
  *   --yes               non-interactive; skips star prompt

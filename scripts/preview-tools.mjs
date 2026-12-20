@@ -6,7 +6,7 @@
  * the production MCP server.
  *
  * Requires the project to be built first (imports from dist/):
- *   npm run build
+ *   pnpm run build
  *
  * Usage:
  *   GHOST_URL=https://blog.example.com \

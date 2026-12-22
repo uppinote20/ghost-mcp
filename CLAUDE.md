@@ -5,9 +5,9 @@ Ghost 블로그 관리 MCP 서버. Claude Code / Cursor 등에서 Ghost Admin AP
 ## 빌드 & 테스트
 
 ```bash
-npm install
-npm run build
-npm test
+pnpm install
+pnpm run build
+pnpm test
 ```
 
 ## 구조
@@ -32,18 +32,18 @@ npm test
 ## 환경변수
 
 `GHOST_URL`, `GHOST_ADMIN_API_KEY` — MCP 클라이언트 설정의 `env` 필드로 전달.
-사용자: `npx -y @uppinote/ghost-mcp@latest setup` 으로 자동 등록 (또는 dev clone 후 `npm run setup`).
+사용자: `npx -y @uppinote/ghost-mcp@latest setup` 으로 자동 등록 (또는 dev clone 후 `pnpm run setup`).
 
 ## 배포
 
 - npm: `@uppinote/ghost-mcp` (public, scoped). v1.2.0+
 - 사용자 등록 형식: `"command": "npx", "args": ["-y", "@uppinote/ghost-mcp@latest"]`
-- Tag push 시 `.github/workflows/release.yml`이 npm publish + GitHub Release publish 자동 처리
+- Tag push 시 `.github/workflows/release.yml`이 pnpm publish (npm 레지스트리) + GitHub Release publish 자동 처리
 - 필요 secret: `NPM_TOKEN` (Granular Access Token, scope `@uppinote`, Read & Write, 2FA bypass)
 
 ## 패키지 매니저
 
-npm (package-lock.json)
+pnpm (pnpm-lock.yaml) — 혼용 금지
 
 ## Engineering Handbook
 

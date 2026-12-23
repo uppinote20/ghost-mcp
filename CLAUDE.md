@@ -38,8 +38,8 @@ pnpm test
 
 - npm: `@uppinote/ghost-mcp` (public, scoped). v1.2.0+
 - 사용자 등록 형식: `"command": "npx", "args": ["-y", "@uppinote/ghost-mcp@latest"]`
-- Tag push 시 `.github/workflows/release.yml`이 pnpm publish (npm 레지스트리) + GitHub Release publish 자동 처리
-- 필요 secret: `NPM_TOKEN` (Granular Access Token, scope `@uppinote`, Read & Write, 2FA bypass)
+- Tag push 시 `.github/workflows/release.yml`이 npm publish + GitHub Release publish 자동 처리 (설치·빌드는 pnpm, publish 단계만 npm CLI)
+- 인증: npm trusted publishing (OIDC, 토큰 없음). npmjs.com 패키지 설정의 Trusted Publisher가 `uppinote20/ghost-mcp` + `release.yml`을 가리킨다 — 워크플로 파일 이름을 바꾸면 거기도 다시 등록
 
 ## 패키지 매니저
 

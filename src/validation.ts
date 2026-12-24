@@ -3,6 +3,7 @@
  * @handbook 6.1-id-slug-guards
  * @handbook 6.2-path-traversal
  */
+import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { z } from 'zod';
@@ -22,15 +23,30 @@ export const safeSlug = z
     'Slug contains unsafe characters'
   );
 
+const isInside = (p: string, dir: string) => p === dir || p.startsWith(dir + path.sep);
+
+/** Real directories drafts may live in: ~/blog-drafts/ and the folders linked directly under it. */
+function draftRoots(): string[] {
+  const links = fs.readdirSync(SYNC_DIR, { withFileTypes: true }).filter((e) => e.isSymbolicLink());
+  const linkedDirs = links
+    .map((e) => path.join(SYNC_DIR, e.name))
+    .filter((p) => fs.statSync(p, { throwIfNoEntry: false })?.isDirectory());
+  return [SYNC_DIR, ...linkedDirs].map((p) => fs.realpathSync(p));
+}
+
 /**
  * Validate that a file path resolves within ~/blog-drafts/.
- * Prevents path traversal outside the sync directory. Symlinks are deliberately not
- * resolved: users link per-project draft folders into ~/blog-drafts/.
+ * Prevents path traversal outside the sync directory, including through symlinks. Folders
+ * linked directly under it are allowed: users keep per-project drafts there that way.
+ * Returns the unresolved path, which the sync index keys are derived from.
  */
 export function validateSyncPath(filePath: string): string {
   const resolved = path.resolve(filePath);
-  const syncDir = SYNC_DIR + path.sep;
-  if (!resolved.startsWith(syncDir) && resolved !== SYNC_DIR) {
+  const escapes = () => {
+    const real = fs.realpathSync(resolved);
+    return !draftRoots().some((root) => isInside(real, root));
+  };
+  if (!isInside(resolved, SYNC_DIR) || (fs.existsSync(resolved) && escapes())) {
     throw new Error(`Path must be within ${SYNC_DIR}`);
   }
   return resolved;

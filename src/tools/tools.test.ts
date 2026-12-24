@@ -1013,6 +1013,9 @@ describe('Sync Tools — files sharing a basename', () => {
   it('continues the post of a moved and edited file when the slug matches', async () => {
     const file = await write('sub/x.md', '---\nslug: top-post\n---\n# Moved\n\nEdited body.');
     await indexManager.setEntry('x.md', entry(TOP_ID));
+    const text = await status();
+    expect(text).toContain(`| ${path.join('sub', 'x.md')} | synced | published | yes |`);
+    expect(text).not.toContain('local deleted');
 
     await push(file);
 

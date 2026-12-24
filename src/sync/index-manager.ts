@@ -7,6 +7,7 @@ import { existsSync } from 'fs';
 import fs from 'fs/promises';
 import path from 'path';
 import crypto from 'crypto';
+import { parseBlogMarkdown } from '../parsers/markdown-parser.js';
 import { SYNC_DIR } from '../validation.js';
 
 export interface SyncEntry {
@@ -21,6 +22,13 @@ export interface SyncEntry {
 export interface SyncIndex {
   version: number;
   entries: Record<string, SyncEntry>;
+}
+
+export interface LocalFile {
+  filename: string;
+  hash: string;
+  slug?: string;
+  fullPath: string;
 }
 
 const SYNC_FILE = path.join(SYNC_DIR, '.ghost-sync.json');
@@ -67,7 +75,7 @@ export class IndexManager {
   }
 
   async getLocalFiles(): Promise<
-    { filename: string; hash: string; fullPath: string }[]
+    LocalFile[]
   > {
     await this.ensureDir();
     return this.scanDir(SYNC_DIR, SYNC_DIR);
@@ -76,9 +84,9 @@ export class IndexManager {
   private async scanDir(
     dir: string,
     baseDir: string
-  ): Promise<{ filename: string; hash: string; fullPath: string }[]> {
+  ): Promise<LocalFile[]> {
     const entries = await fs.readdir(dir, { withFileTypes: true });
-    const results: { filename: string; hash: string; fullPath: string }[] = [];
+    const results: LocalFile[] = [];
 
     for (const entry of entries) {
       if (entry.name.startsWith('.')) continue;
@@ -97,6 +105,7 @@ export class IndexManager {
         results.push({
           filename: relativePath,
           hash: computeHash(content),
+          slug: parseBlogMarkdown(content).slug,
           fullPath,
         });
       }
@@ -117,7 +126,7 @@ export class IndexManager {
  */
 export function findEntryKey(
   filename: string,
-  file: { hash: string; slug?: string },
+  file: Pick<LocalFile, 'hash' | 'slug'>,
   entries: Record<string, SyncEntry>
 ): string | undefined {
   if (Object.hasOwn(entries, filename)) return filename;

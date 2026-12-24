@@ -3,10 +3,12 @@
  * @handbook 6.1-id-slug-guards
  * @handbook 6.2-path-traversal
  */
+import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { z } from 'zod';
 
-const SYNC_DIR = path.resolve(process.env.HOME || '~', 'blog-drafts');
+export const SYNC_DIR = path.join(os.homedir(), 'blog-drafts');
 
 /** Ghost resource ID: 24-character hex string */
 export const ghostId = z
@@ -21,14 +23,26 @@ export const safeSlug = z
     'Slug contains unsafe characters'
   );
 
+const isInside = (p: string, dir: string) => p === dir || p.startsWith(dir + path.sep);
+
+/** Whether an existing path under ~/blog-drafts/ leads, through symlinks, to somewhere else. */
+function escapesSyncDir(resolved: string): boolean {
+  const [first, ...rest] = path.relative(SYNC_DIR, resolved).split(path.sep);
+  // A top-level folder may be a link, so its target counts as a root. A top-level file may not.
+  const roots = rest.length > 0 ? [SYNC_DIR, path.join(SYNC_DIR, first)] : [SYNC_DIR];
+  const real = fs.realpathSync(resolved);
+  return !roots.some((root) => isInside(real, fs.realpathSync(root)));
+}
+
 /**
  * Validate that a file path resolves within ~/blog-drafts/.
- * Prevents path traversal outside the sync directory.
+ * Prevents path traversal outside the sync directory, including through symlinks. Folders
+ * linked directly under it are allowed: users keep per-project drafts there that way.
+ * Returns the unresolved path, which the sync index keys are derived from.
  */
 export function validateSyncPath(filePath: string): string {
   const resolved = path.resolve(filePath);
-  const syncDir = SYNC_DIR + path.sep;
-  if (!resolved.startsWith(syncDir) && resolved !== SYNC_DIR) {
+  if (!isInside(resolved, SYNC_DIR) || (fs.existsSync(resolved) && escapesSyncDir(resolved))) {
     throw new Error(`Path must be within ${SYNC_DIR}`);
   }
   return resolved;

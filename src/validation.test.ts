@@ -1,5 +1,6 @@
 /** @covers src/validation.ts */
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'fs';
 import path from 'path';
 import {
   ghostId,
@@ -134,6 +135,54 @@ describe('validateSyncPath', () => {
     expect(() => validateSyncPath('../../etc/passwd')).toThrow(
       'Path must be within'
     );
+  });
+
+  describe('symlinks', () => {
+    const outside = path.join(process.env.HOME!, 'outside');
+    const project = path.join(process.env.HOME!, 'project-drafts');
+
+    beforeEach(() => {
+      for (const dir of [outside, project, syncDir]) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(outside, 'secret.md'), '# Secret');
+      fs.writeFileSync(path.join(project, 'post.md'), '# Post');
+      fs.symlinkSync(project, path.join(syncDir, 'project'));
+    });
+
+    afterEach(() => {
+      for (const dir of [syncDir, project, outside]) fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it('accepts files in a folder linked directly under ~/blog-drafts/', () => {
+      const filePath = path.join(syncDir, 'project', 'post.md');
+      expect(validateSyncPath(filePath)).toBe(filePath);
+    });
+
+    it('accepts files when ~/blog-drafts itself is a symlink', () => {
+      fs.rmSync(syncDir, { recursive: true });
+      fs.symlinkSync(project, syncDir);
+      const filePath = path.join(syncDir, 'post.md');
+      expect(validateSyncPath(filePath)).toBe(filePath);
+    });
+
+    it('is not affected by a broken link elsewhere in the folder', () => {
+      fs.symlinkSync('loop', path.join(syncDir, 'loop'));
+      const filePath = path.join(syncDir, 'post.md');
+      fs.writeFileSync(filePath, '# Post');
+      expect(validateSyncPath(filePath)).toBe(filePath);
+    });
+
+    it('rejects a file symlink that points outside', () => {
+      const link = path.join(syncDir, 'link.md');
+      fs.symlinkSync(path.join(outside, 'secret.md'), link);
+      expect(() => validateSyncPath(link)).toThrow('Path must be within');
+    });
+
+    it('rejects a nested symlink that leaves a linked folder', () => {
+      fs.symlinkSync(outside, path.join(project, 'nested'));
+      expect(() =>
+        validateSyncPath(path.join(syncDir, 'project', 'nested', 'secret.md'))
+      ).toThrow('Path must be within');
+    });
   });
 
   it('normalizes path before checking', () => {

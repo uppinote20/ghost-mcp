@@ -25,13 +25,13 @@ export const safeSlug = z
 
 const isInside = (p: string, dir: string) => p === dir || p.startsWith(dir + path.sep);
 
-/** Real directories drafts may live in: ~/blog-drafts/ and the folders linked directly under it. */
-function draftRoots(): string[] {
-  const links = fs.readdirSync(SYNC_DIR, { withFileTypes: true }).filter((e) => e.isSymbolicLink());
-  const linkedDirs = links
-    .map((e) => path.join(SYNC_DIR, e.name))
-    .filter((p) => fs.statSync(p, { throwIfNoEntry: false })?.isDirectory());
-  return [SYNC_DIR, ...linkedDirs].map((p) => fs.realpathSync(p));
+/** Whether an existing path under ~/blog-drafts/ leads, through symlinks, to somewhere else. */
+function escapesSyncDir(resolved: string): boolean {
+  const [first, ...rest] = path.relative(SYNC_DIR, resolved).split(path.sep);
+  // A top-level folder may be a link, so its target counts as a root. A top-level file may not.
+  const roots = rest.length > 0 ? [SYNC_DIR, path.join(SYNC_DIR, first)] : [SYNC_DIR];
+  const real = fs.realpathSync(resolved);
+  return !roots.some((root) => isInside(real, fs.realpathSync(root)));
 }
 
 /**
@@ -42,11 +42,7 @@ function draftRoots(): string[] {
  */
 export function validateSyncPath(filePath: string): string {
   const resolved = path.resolve(filePath);
-  const escapes = () => {
-    const real = fs.realpathSync(resolved);
-    return !draftRoots().some((root) => isInside(real, root));
-  };
-  if (!isInside(resolved, SYNC_DIR) || (fs.existsSync(resolved) && escapes())) {
+  if (!isInside(resolved, SYNC_DIR) || (fs.existsSync(resolved) && escapesSyncDir(resolved))) {
     throw new Error(`Path must be within ${SYNC_DIR}`);
   }
   return resolved;

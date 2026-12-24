@@ -164,6 +164,13 @@ describe('validateSyncPath', () => {
       expect(validateSyncPath(filePath)).toBe(filePath);
     });
 
+    it('is not affected by a broken link elsewhere in the folder', () => {
+      fs.symlinkSync('loop', path.join(syncDir, 'loop'));
+      const filePath = path.join(syncDir, 'post.md');
+      fs.writeFileSync(filePath, '# Post');
+      expect(validateSyncPath(filePath)).toBe(filePath);
+    });
+
     it('rejects a file symlink that points outside', () => {
       const link = path.join(syncDir, 'link.md');
       fs.symlinkSync(path.join(outside, 'secret.md'), link);

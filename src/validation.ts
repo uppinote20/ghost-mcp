@@ -3,10 +3,11 @@
  * @handbook 6.1-id-slug-guards
  * @handbook 6.2-path-traversal
  */
+import os from 'os';
 import path from 'path';
 import { z } from 'zod';
 
-const SYNC_DIR = path.resolve(process.env.HOME || '~', 'blog-drafts');
+export const SYNC_DIR = path.join(os.homedir(), 'blog-drafts');
 
 /** Ghost resource ID: 24-character hex string */
 export const ghostId = z
@@ -23,7 +24,8 @@ export const safeSlug = z
 
 /**
  * Validate that a file path resolves within ~/blog-drafts/.
- * Prevents path traversal outside the sync directory.
+ * Prevents path traversal outside the sync directory. Symlinks are deliberately not
+ * resolved: users link per-project draft folders into ~/blog-drafts/.
  */
 export function validateSyncPath(filePath: string): string {
   const resolved = path.resolve(filePath);

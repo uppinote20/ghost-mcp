@@ -1,10 +1,13 @@
 /**
  * @tested src/sync/index-manager.test.ts
+ * @tested src/tools/tools.test.ts
  * @handbook 7.2-sync-index
  */
+import { existsSync } from 'fs';
 import fs from 'fs/promises';
 import path from 'path';
 import crypto from 'crypto';
+import { SYNC_DIR } from '../validation.js';
 
 export interface SyncEntry {
   ghostId: string;
@@ -20,10 +23,6 @@ export interface SyncIndex {
   entries: Record<string, SyncEntry>;
 }
 
-const SYNC_DIR = path.join(
-  process.env.HOME || '~',
-  'blog-drafts'
-);
 const SYNC_FILE = path.join(SYNC_DIR, '.ghost-sync.json');
 
 export class IndexManager {
@@ -54,13 +53,10 @@ export class IndexManager {
     await fs.writeFile(SYNC_FILE, JSON.stringify(index, null, 2));
   }
 
-  async getEntry(filename: string): Promise<SyncEntry | undefined> {
+  /** Store an entry. `previousKey` is dropped when the entry moves to a new key. */
+  async setEntry(filename: string, entry: SyncEntry, previousKey?: string): Promise<void> {
     const index = await this.load();
-    return index.entries[filename];
-  }
-
-  async setEntry(filename: string, entry: SyncEntry): Promise<void> {
-    const index = await this.load();
+    if (previousKey !== undefined && previousKey !== filename) delete index.entries[previousKey];
     index.entries[filename] = entry;
     await this.save();
   }
@@ -108,6 +104,31 @@ export class IndexManager {
 
     return results;
   }
+}
+
+/**
+ * Find the index key that belongs to a local file.
+ *
+ * Keys are paths relative to ~/blog-drafts/, but older versions stored only the
+ * basename, and files get moved. So a file without its own entry takes over one whose
+ * file is gone, if the content hash or the slug proves it is the same post. A matching
+ * name proves nothing: a wrong guess overwrites another post, while no match merely
+ * creates a new draft.
+ */
+export function findEntryKey(
+  filename: string,
+  file: { hash: string; slug?: string },
+  entries: Record<string, SyncEntry>
+): string | undefined {
+  if (Object.hasOwn(entries, filename)) return filename;
+
+  const moved = Object.keys(entries).filter(
+    (key) =>
+      (entries[key].localHash === file.hash ||
+        (!!file.slug && entries[key].ghostSlug === file.slug)) &&
+      !existsSync(path.join(SYNC_DIR, key))
+  );
+  return moved.length === 1 ? moved[0] : undefined;
 }
 
 export function computeHash(content: string): string {

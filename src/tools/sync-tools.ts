@@ -9,8 +9,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { GhostAdminApi } from '../ghost/client.js';
 import { parseBlogMarkdown, toMobiledoc, toLexical } from '../parsers/markdown-parser.js';
-import { IndexManager, computeHash } from '../sync/index-manager.js';
-import { validateSyncPath, audit } from '../validation.js';
+import { IndexManager, computeHash, findEntryKey } from '../sync/index-manager.js';
+import { SYNC_DIR, validateSyncPath, audit } from '../validation.js';
 
 export function registerSyncTools(
   server: McpServer,
@@ -68,10 +68,12 @@ export function registerSyncTools(
         };
       }
 
-      const filename = path.basename(resolved);
+      const filename = path.relative(SYNC_DIR, resolved);
       const localHash = computeHash(content);
 
-      const existing = await indexManager.getEntry(filename);
+      const entries = await indexManager.getAllEntries();
+      const entryKey = findEntryKey(filename, { hash: localHash, slug: parsed.slug }, entries);
+      const existing = entryKey === undefined ? undefined : entries[entryKey];
 
       let post;
       let action: string;
@@ -111,7 +113,8 @@ export function registerSyncTools(
         action = 'created';
       }
 
-      audit('push_local', { action, file: filename, ghostId: post.id, slug: post.slug });
+      const movedFrom = entryKey !== filename ? entryKey : undefined;
+      audit('push_local', { action, file: filename, movedFrom, ghostId: post.id, slug: post.slug });
 
       await indexManager.setEntry(filename, {
         ghostId: post.id,
@@ -120,7 +123,7 @@ export function registerSyncTools(
         ghostUpdatedAt: post.updated_at,
         localHash,
         lastPushed: new Date().toISOString(),
-      });
+      }, entryKey);
 
       // Fetch existing tags for Claude to suggest
       const { tags } = await ghost.getTags({ includeCount: true });
@@ -134,6 +137,7 @@ export function registerSyncTools(
             type: 'text' as const,
             text: [
               `Post ${action} successfully!`,
+              ...(movedFrom ? [`Continued the post previously tracked as ${movedFrom}.`] : []),
               '',
               `| Field | Value |`,
               `|-------|-------|`,
@@ -176,8 +180,12 @@ export function registerSyncTools(
         `|------|--------|--------------|----------|`,
       ];
 
+      const matchedKeys = new Set<string>();
+
       for (const file of localFiles) {
-        const entry = entries[file.filename];
+        const key = findEntryKey(file.filename, file, entries);
+        if (key !== undefined) matchedKeys.add(key);
+        const entry = key === undefined ? undefined : entries[key];
         if (!entry) {
           lines.push(
             `| ${file.filename} | **untracked** | - | - |`
@@ -192,8 +200,7 @@ export function registerSyncTools(
 
       // Check for entries with no local file
       for (const [filename, entry] of Object.entries(entries)) {
-        const hasLocal = localFiles.some((f) => f.filename === filename);
-        if (!hasLocal) {
+        if (!matchedKeys.has(filename)) {
           lines.push(
             `| ${filename} | **local deleted** | ${entry.ghostStatus} | - |`
           );

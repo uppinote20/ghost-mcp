@@ -1,5 +1,6 @@
 /** @covers src/validation.ts */
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import fs from 'fs';
 import path from 'path';
 import {
   ghostId,
@@ -134,6 +135,17 @@ describe('validateSyncPath', () => {
     expect(() => validateSyncPath('../../etc/passwd')).toThrow(
       'Path must be within'
     );
+  });
+
+  it('accepts files in a folder linked into ~/blog-drafts/', () => {
+    const project = path.join(process.env.HOME!, 'project-drafts');
+    fs.mkdirSync(project);
+    fs.mkdirSync(syncDir, { recursive: true });
+    fs.symlinkSync(project, path.join(syncDir, 'project'));
+    fs.writeFileSync(path.join(project, 'post.md'), '# Post');
+
+    const filePath = path.join(syncDir, 'project', 'post.md');
+    expect(validateSyncPath(filePath)).toBe(filePath);
   });
 
   it('normalizes path before checking', () => {

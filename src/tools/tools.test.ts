@@ -4,8 +4,9 @@
  * @covers src/tools/tag-tools.ts
  * @covers src/tools/page-tools.ts
  * @covers src/tools/sync-tools.ts
+ * @covers src/sync/index-manager.ts
  */
-import { describe, it, expect, beforeAll, afterAll, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi, afterEach } from 'vitest';
 import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
@@ -13,7 +14,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { GhostAdminApi } from '../ghost/client.js';
-import { IndexManager } from '../sync/index-manager.js';
+import { IndexManager, computeHash } from '../sync/index-manager.js';
+import { SYNC_DIR } from '../validation.js';
 import { registerPostTools } from './post-tools.js';
 import { registerTagTools } from './tag-tools.js';
 import { registerPageTools } from './page-tools.js';
@@ -888,15 +890,14 @@ describe('Sync Tools — tag clearing on update (regression #1)', () => {
   beforeAll(async () => {
     ghost = createMockGhost();
     indexManager = new IndexManager();
-    syncDir = path.resolve(process.env.HOME || '~', 'blog-drafts');
+    syncDir = SYNC_DIR;
     await fs.mkdir(syncDir, { recursive: true });
     ({ client } = await setupMcpClient(ghost, indexManager));
   });
 
   afterAll(async () => {
     await client.close();
-    // Clean up test file
-    await fs.unlink(path.join(syncDir, 'tag-test.md')).catch(() => {});
+    await fs.rm(syncDir, { recursive: true, force: true });
   });
 
   it('sends empty tags array on update when markdown has no tags', async () => {
@@ -921,5 +922,119 @@ describe('Sync Tools — tag clearing on update (regression #1)', () => {
     expect(ghost.updatePost).toHaveBeenCalledWith(
       expect.objectContaining({ tags: [] })
     );
+  });
+});
+
+// ── Sync Tools — index keys ──────────────────────
+
+describe('Sync Tools — files sharing a basename', () => {
+  const syncDir = SYNC_DIR;
+  const TOP_ID = '507f1f77bcf86cd799439011';
+  const NEW_ID = '507f1f77bcf86cd799439099';
+  let client: Client;
+  let ghost: GhostAdminApi;
+  let indexManager: IndexManager;
+
+  const entry = (ghostId: string, overrides = {}) => ({
+    ghostId,
+    ghostSlug: 'top-post',
+    ghostStatus: 'published',
+    ghostUpdatedAt: '2026-01-01T00:00:00.000Z',
+    localHash: 'old-hash',
+    lastPushed: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  });
+
+  const write = async (name: string, content = `# ${name}\n\nBody.`) => {
+    const file = path.join(syncDir, name);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, content);
+    return file;
+  };
+
+  const push = (file: string) =>
+    client.callTool({ name: 'ghost_push_local', arguments: { file_path: file } });
+
+  const status = async () => {
+    const result = await client.callTool({ name: 'ghost_sync_status', arguments: {} });
+    return (result.content as { text: string }[])[0].text;
+  };
+
+  beforeEach(async () => {
+    await fs.mkdir(syncDir, { recursive: true });
+    ghost = createMockGhost();
+    vi.mocked(ghost.createPost).mockImplementation(
+      async () => ({ ...(await ghost.getPost(TOP_ID)), id: NEW_ID })
+    );
+    indexManager = new IndexManager();
+    ({ client } = await setupMcpClient(ghost, indexManager));
+  });
+
+  afterEach(async () => {
+    await client.close();
+    await fs.rm(syncDir, { recursive: true, force: true });
+  });
+
+  it('does not overwrite the top-level post when pushing a same-named file in a subfolder', async () => {
+    await write('x.md');
+    await indexManager.setEntry('x.md', entry(TOP_ID));
+
+    await push(await write('sub/x.md'));
+
+    expect(ghost.updatePost).not.toHaveBeenCalled();
+    const entries = await indexManager.getAllEntries();
+    expect(entries['x.md'].ghostId).toBe(TOP_ID);
+    expect(entries[path.join('sub', 'x.md')].ghostId).toBe(NEW_ID);
+  });
+
+  it('reports a pushed subfolder file as synced', async () => {
+    await push(await write('sub/y.md'));
+
+    const text = await status();
+    expect(text).toContain(`| ${path.join('sub', 'y.md')} | synced |`);
+    expect(text).not.toContain('untracked');
+    expect(text).not.toContain('local deleted');
+  });
+
+  it('continues the post of a moved file with unchanged content, and re-keys it', async () => {
+    const content = '# Moved\n\nSame body.';
+    const file = await write('sub/x.md', content);
+    await indexManager.setEntry('x.md', entry(TOP_ID, { localHash: computeHash(content) }));
+    expect(await status()).toContain(`| ${path.join('sub', 'x.md')} | synced |`);
+
+    const result = await push(file);
+
+    expect(ghost.createPost).not.toHaveBeenCalled();
+    expect(ghost.updatePost).toHaveBeenCalledWith(expect.objectContaining({ id: TOP_ID }));
+    expect(Object.keys(await indexManager.getAllEntries())).toEqual([path.join('sub', 'x.md')]);
+    expect((result.content as { text: string }[])[0].text).toContain('previously tracked as x.md');
+  });
+
+  it('continues the post of a moved and edited file when the slug matches', async () => {
+    const file = await write('sub/x.md', '---\nslug: top-post\n---\n# Moved\n\nEdited body.');
+    await indexManager.setEntry('x.md', entry(TOP_ID));
+
+    await push(file);
+
+    expect(ghost.updatePost).toHaveBeenCalledWith(expect.objectContaining({ id: TOP_ID }));
+  });
+
+  it('does not take over the post of a deleted file just because the name matches', async () => {
+    await indexManager.setEntry(path.join('post-a', 'index.md'), entry(TOP_ID));
+
+    await push(await write('post-b/index.md'));
+
+    expect(ghost.updatePost).not.toHaveBeenCalled();
+    expect(Object.keys(await indexManager.getAllEntries())).toHaveLength(2);
+  });
+
+  it('does not take over a post whose file still exists', async () => {
+    const content = '# Copy\n\nSame body.';
+    await write('.wip/x.md', content); // skipped by the scan, but pushable
+    await indexManager.setEntry(path.join('.wip', 'x.md'), entry(TOP_ID, { localHash: computeHash(content) }));
+
+    await push(await write('x.md', content));
+
+    expect(ghost.updatePost).not.toHaveBeenCalled();
   });
 });

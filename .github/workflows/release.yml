@@ -40,43 +40,11 @@ jobs:
         # provenance is attached automatically. npm documents this only for its own CLI, not pnpm.
         run: npm publish --access public
 
-  # Separate from the build so that waiting in the queue never holds up the release notes, and so that
-  # a failure here can be re-run without publishing to npm again.
+  # Separate from the npm job, so that a failure here can be re-run without publishing to npm again.
+  # The logic is shared: https://github.com/uppinote20/release-notes. Fix it there, not here.
   release:
     needs: publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # Shared with release-drafter.yml, which rewrites the draft's whole body.
-    concurrency:
-      group: release-drafter-publish
-      queue: max
     permissions:
       contents: write
-
-    steps:
-      - name: Publish draft GitHub release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          # The draft for this tag wins: a PR merged right after the tag push may already have
-          # started the next draft, so there can be two.
-          drafts=$(gh release list --json tagName,isDraft,createdAt \
-            -q 'sort_by(.createdAt) | reverse | .[] | select(.isDraft) | .tagName')
-          draft_tag=$(grep -m1 -xF -- "${TAG%%+*}" <<< "$drafts" || true)
-          if [ -z "$draft_tag" ] && [ -n "$drafts" ]; then
-            if [ "$(wc -l <<< "$drafts")" -gt 1 ]; then
-              echo "ERROR: several drafts and none is for $TAG. Manual cleanup required to avoid attaching wrong notes." >&2
-              exit 1
-            fi
-            draft_tag=$drafts
-          fi
-
-          if [ -n "$draft_tag" ]; then
-            gh release edit "$draft_tag" --tag "$TAG" --title "$TAG" --draft=false
-            echo "Published draft release as $TAG"
-          else
-            gh release create "$TAG" --title "$TAG" --generate-notes
-            echo "Created new release $TAG (no draft found)"
-          fi
+      pull-requests: read
+    uses: uppinote20/release-notes/.github/workflows/publish.yml@v1
